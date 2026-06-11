@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FitTrack — トレーニング記録</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --accent: #6c63ff;
+    --accent2: #ff6584;
+    --green: #43e97b;
+    --orange: #f7971e;
+    --text: #e8eaf6;
+    --muted: #7b8099;
+    --border: #2e3250;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-size: 1.3rem; font-weight: 800; color: var(--accent); letter-spacing: 1px; }
+  .logo span { color: var(--accent2); }
+
+  /* ── User switcher ── */
+  #user-bar { display: flex; gap: 8px; align-items: center; }
+  .user-chip {
+    padding: 5px 14px; border-radius: 20px; cursor: pointer;
+    border: 2px solid var(--border); background: transparent;
+    color: var(--muted); font-size: .85rem; transition: .2s;
+  }
+  .user-chip.active { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+  .user-chip:hover:not(.active) { border-color: var(--accent); color: var(--text); }
+  #btn-add-user {
+    width: 32px; height: 32px; border-radius: 50%; border: 2px dashed var(--muted);
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 1.2rem;
+    display: flex; align-items: center; justify-content: center; transition: .2s;
+  }
+  #btn-add-user:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Nav ── */
+  nav {
+    display: flex; gap: 4px; padding: 12px 24px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .nav-btn {
+    padding: 8px 18px; border-radius: 8px; cursor: pointer;
+    border: none; background: transparent; color: var(--muted);
+    font-size: .9rem; white-space: nowrap; transition: .2s;
+  }
+  .nav-btn.active { background: var(--accent); color: #fff; font-weight: 600; }
+  .nav-btn:hover:not(.active) { background: var(--surface2); color: var(--text); }
+
+  /* ── Layout ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1rem; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    letter-spacing: .08em; margin-bottom: 16px; }
+
+  /* ── Grid ── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media(max-width:700px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+  /* ── Stat boxes ── */
+  .stat-box {
+    background: var(--surface2); border-radius: 10px; padding: 16px;
+    text-align: center;
+  }
+  .stat-box .val { font-size: 2rem; font-weight: 800; color: var(--accent); }
+  .stat-box .lbl { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+  /* ── Forms ── */
+  .form-group { margin-bottom: 14px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  input, select, textarea {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); font-size: .95rem; outline: none; transition: .2s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 10px 20px; border-radius: 8px; border: none;
+    cursor: pointer; font-size: .95rem; font-weight: 600; transition: .2s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #574fd6; }
+  .btn-danger { background: transparent; color: var(--accent2); border: 1px solid var(--accent2); padding: 4px 10px; font-size: .8rem; }
+  .btn-danger:hover { background: var(--accent2); color: #fff; }
+  .btn-sm { padding: 6px 12px; font-size: .82rem; }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th { text-align: left; padding: 10px 12px; color: var(--muted); font-size: .8rem;
+    text-transform: uppercase; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+
+  /* ── Chart container ── */
+  .chart-wrap { position: relative; height: 280px; }
+
+  /* ── Comparison ── */
+  .compare-grid { display: grid; gap: 20px; }
+  .compare-row { display: flex; gap: 12px; align-items: center; }
+  .compare-row .name { width: 80px; font-size: .85rem; color: var(--muted); text-align: right; }
+  .bar-wrap { flex: 1; background: var(--surface2); border-radius: 20px; height: 24px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 20px; transition: width .6s ease; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: .78rem; font-weight: 700; color: #fff; }
+  .compare-row .val-label { width: 60px; font-size: .85rem; text-align: right; }
+
+  /* ── Badge ── */
+  .badge {
+    display: inline-block; padding: 3px 8px; border-radius: 20px;
+    font-size: .75rem; font-weight: 600;
+  }
+  .badge-workout { background: #1e2a4a; color: #7cb9ff; }
+  .badge-diet { background: #1e3a2a; color: #6ee99a; }
+  .badge-body { background: #2a1e3a; color: #c97bff; }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); color: #fff; padding: 12px 28px;
+    border-radius: 30px; font-weight: 600; z-index: 9999;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ── Setup screen ── */
+  #setup-screen {
+    display: none; position: fixed; inset: 0; background: var(--bg);
+    z-index: 600; overflow-y: auto; padding: 40px 16px;
+  }
+  #setup-screen.open { display: block; }
+  .setup-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 36px; width: 600px; max-width: 100%; margin: 0 auto;
+  }
+  .setup-box .logo-big { font-size: 2rem; font-weight: 900; color: var(--accent); letter-spacing: 2px; margin-bottom: 6px; }
+  .setup-box .logo-big span { color: var(--accent2); }
+  .setup-step { display: flex; gap: 14px; margin-bottom: 20px; }
+  .step-num {
+    width: 28px; height: 28px; border-radius: 50%; background: var(--accent);
+    color: #fff; font-weight: 800; font-size: .85rem;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+  }
+  .step-body { flex: 1; }
+  .step-body h4 { font-size: .95rem; font-weight: 700; margin-bottom: 4px; }
+  .step-body p { font-size: .85rem; color: var(--muted); line-height: 1.6; }
+  .step-body a { color: var(--accent); text-decoration: none; }
+  .step-body a:hover { text-decoration: underline; }
+  .config-paste {
+    width: 100%; height: 140px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); font-size: .82rem; font-family: monospace;
+    padding: 12px; outline: none; resize: vertical; transition: .2s;
+    margin-top: 8px;
+  }
+  .config-paste:focus { border-color: var(--accent); }
+  .setup-divider { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+
+  /* ── Login screen ── */
+  #login-screen {
+    display: none; position: fixed; inset: 0; background: var(--bg);
+    z-index: 500; align-items: center; justify-content: center;
+  }
+  #login-screen.open { display: flex; }
+  .login-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 40px 36px; width: 420px; max-width: 95vw;
+    text-align: center;
+  }
+  .login-box .logo-big { font-size: 2rem; font-weight: 900; color: var(--accent); letter-spacing: 2px; margin-bottom: 6px; }
+  .login-box .logo-big span { color: var(--accent2); }
+  .login-box .subtitle { color: var(--muted); font-size: .9rem; margin-bottom: 28px; }
+  .login-user-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .login-user-btn {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 18px; border-radius: 12px;
+    border: 2px solid var(--border); background: var(--surface2);
+    cursor: pointer; transition: .2s; text-align: left; width: 100%;
+  }
+  .login-user-btn:hover { border-color: var(--accent); background: var(--surface); }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1.1rem; color: #fff; flex-shrink: 0;
+  }
+  .login-user-btn .uname { font-weight: 700; color: var(--text); }
+  .login-user-btn .ulast { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+  .login-divider { display: flex; align-items: center; gap: 10px; margin: 16px 0; color: var(--muted); font-size: .82rem; }
+  .login-divider::before, .login-divider::after { content:''; flex:1; height:1px; background: var(--border); }
+  #btn-new-user-login {
+    width: 100%; padding: 12px; border-radius: 10px;
+    border: 2px dashed var(--border); background: transparent;
+    color: var(--muted); cursor: pointer; font-size: .9rem; transition: .2s;
+  }
+  #btn-new-user-login:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Header identity ── */
+  #me-chip {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 4px 5px 6px; border-radius: 20px;
+    background: var(--surface2); border: 1px solid var(--border); cursor: pointer;
+    transition: .2s;
+  }
+  #me-chip:hover { border-color: var(--accent); }
+  #me-chip .avatar { width: 28px; height: 28px; font-size: .78rem; }
+  #me-chip .me-name { font-size: .85rem; font-weight: 600; color: var(--text); }
+  #me-chip .switch-label { font-size: .72rem; color: var(--muted); }
+  .chip-actions { display: flex; gap: 2px; margin-left: 4px; }
+  .chip-icon-btn {
+    width: 26px; height: 26px; border-radius: 50%; border: none;
+    background: transparent; color: var(--muted); cursor: pointer;
+    font-size: .85rem; display: flex; align-items: center; justify-content: center; transition: .2s;
+  }
+  .chip-icon-btn:hover { background: var(--border); color: var(--text); }
+
+  /* ── Settings modal ── */
+  .settings-modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px; width: 420px; max-width: 95vw;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .settings-modal h3 { margin-bottom: 20px; font-size: 1.1rem; }
+  .settings-section { margin-bottom: 24px; }
+  .settings-section h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 12px; }
+
+  /* ── Goal progress ── */
+  .goal-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .goal-row .goal-label { width: 110px; font-size: .82rem; color: var(--muted); flex-shrink: 0; }
+  .goal-progress-wrap { flex: 1; background: var(--surface2); border-radius: 20px; height: 20px; overflow: hidden; }
+  .goal-progress-fill { height: 100%; border-radius: 20px; transition: width .6s ease; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: .72rem; font-weight: 700; color: #fff; }
+  .goal-row .goal-val { font-size: .82rem; color: var(--muted); width: 90px; text-align: right; flex-shrink: 0; }
+
+  /* ── Modal ── */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    z-index: 200; align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px; width: 340px; max-width: 95vw;
+  }
+  .modal h3 { margin-bottom: 16px; }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 40px; color: var(--muted); }
+  .empty .icon { font-size: 2.5rem; margin-bottom: 10px; }
+
+  /* ── Tag pills ── */
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .tag { padding: 4px 10px; border-radius: 14px; font-size: .78rem; cursor: pointer;
+    border: 1px solid var(--border); color: var(--muted); transition: .15s; }
+  .tag.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .section-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 16px; }
+  .color-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Fit<span>Track</span></div>
+  <div id="me-chip">
+    <div class="avatar" id="me-avatar"></div>
+    <div>
+      <div class="me-name" id="me-name-label"></div>
+      <div class="switch-label">アカウント</div>
+    </div>
+    <div class="chip-actions">
+      <button class="chip-icon-btn" onclick="openSettings(event)" title="設定">⚙️</button>
+      <button class="chip-icon-btn" onclick="openLoginScreen(event)" title="切り替え">⇄</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <button class="nav-btn active" data-page="dashboard">ダッシュボード</button>
+  <button class="nav-btn" data-page="workout">筋トレ</button>
+  <button class="nav-btn" data-page="diet">食事</button>
+  <button class="nav-btn" data-page="body">身体測定</button>
+  <button class="nav-btn" data-page="compare">比較</button>
+</nav>
+
+<main>
+
+  <!-- ── Dashboard ── -->
+  <div class="page active" id="page-dashboard">
+    <div class="section-title" id="dash-username">ダッシュボード</div>
+    <div class="grid3" id="dash-stats"></div>
+    <div id="dash-goals"></div>
+    <div class="grid2" style="margin-top:20px">
+      <div class="card">
+        <h2>体重推移</h2>
+        <div class="chart-wrap"><canvas id="chart-weight-dash"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>カロリー推移（7日）</h2>
+        <div class="chart-wrap"><canvas id="chart-cal-dash"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>最近の記録</h2>
+      <div id="recent-logs"></div>
+    </div>
+  </div>
+
+  <!-- ── Workout ── -->
+  <div class="page" id="page-workout">
+    <div class="grid2">
+      <div class="card">
+        <h2>トレーニングを記録</h2>
+        <div class="form-group">
+          <label>日付</label>
+          <input type="date" id="w-date">
+        </div>
+        <div class="form-group">
+          <label>カテゴリ</label>
+          <div class="tags" id="w-category-tags">
+            <div class="tag active" data-val="胸">胸</div>
+            <div class="tag" data-val="背中">背中</div>
+            <div class="tag" data-val="肩">肩</div>
+            <div class="tag" data-val="腕">腕</div>
+            <div class="tag" data-val="脚">脚</div>
+            <div class="tag" data-val="体幹">体幹</div>
+            <div class="tag" data-val="有酸素">有酸素</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>種目名</label>
+          <input type="text" id="w-name" placeholder="例：ベンチプレス" list="exercise-list">
+          <datalist id="exercise-list">
+            <option value="ベンチプレス"><option value="スクワット"><option value="デッドリフト">
+            <option value="ショルダープレス"><option value="ラットプルダウン"><option value="懸垂">
+            <option value="アームカール"><option value="トライセプスプレス"><option value="レッグプレス">
+            <option value="プランク"><option value="ランニング"><option value="サイクリング">
+          </datalist>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>セット数</label>
+            <input type="number" id="w-sets" min="1" value="3">
+          </div>
+          <div class="form-group">
+            <label>レップ数</label>
+            <input type="number" id="w-reps" min="1" value="10">
+          </div>
+          <div class="form-group">
+            <label>重量 (kg)</label>
+            <input type="number" id="w-weight" min="0" step="0.5" value="0">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>メモ</label>
+          <input type="text" id="w-memo" placeholder="任意">
+        </div>
+        <button class="btn btn-primary" onclick="saveWorkout()">記録する</button>
+      </div>
+      <div class="card">
+        <h2>ボリューム推移</h2>
+        <div class="chart-wrap"><canvas id="chart-workout-vol"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>トレーニング履歴</h2>
+      <div class="table-wrap" id="workout-log-table"></div>
+    </div>
+  </div>
+
+  <!-- ── Diet ── -->
+  <div class="page" id="page-diet">
+    <div class="grid2">
+      <div class="card">
+        <h2>食事を記録</h2>
+        <div class="form-group">
+          <label>日付</label>
+          <input type="date" id="d-date">
+        </div>
+        <div class="form-group">
+          <label>食事タイミング</label>
+          <div class="tags" id="d-timing-tags">
+            <div class="tag active" data-val="朝食">朝食</div>
+            <div class="tag" data-val="昼食">昼食</div>
+            <div class="tag" data-val="夕食">夕食</div>
+            <div class="tag" data-val="間食">間食</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>食事内容</label>
+          <input type="text" id="d-food" placeholder="例：鶏むね肉 200g + 白米">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>カロリー (kcal)</label>
+            <input type="number" id="d-cal" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label>タンパク質 (g)</label>
+            <input type="number" id="d-protein" min="0" step="0.1" value="0">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>炭水化物 (g)</label>
+            <input type="number" id="d-carbs" min="0" step="0.1" value="0">
+          </div>
+          <div class="form-group">
+            <label>脂質 (g)</label>
+            <input type="number" id="d-fat" min="0" step="0.1" value="0">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveDiet()">記録する</button>
+      </div>
+      <div>
+        <div class="card">
+          <h2>本日の栄養バランス</h2>
+          <div class="chart-wrap" style="height:200px"><canvas id="chart-macro"></canvas></div>
+        </div>
+        <div class="card">
+          <h2>カロリー推移</h2>
+          <div class="chart-wrap"><canvas id="chart-cal-week"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>食事履歴</h2>
+      <div class="table-wrap" id="diet-log-table"></div>
+    </div>
+  </div>
+
+  <!-- ── Body ── -->
+  <div class="page" id="page-body">
+    <div class="grid2">
+      <div class="card">
+        <h2>身体測定を記録</h2>
+        <div class="form-group">
+          <label>日付</label>
+          <input type="date" id="b-date">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>体重 (kg)</label>
+            <input type="number" id="b-weight" min="0" step="0.1" placeholder="70.0">
+          </div>
+          <div class="form-group">
+            <label>体脂肪率 (%)</label>
+            <input type="number" id="b-fat" min="0" max="100" step="0.1" placeholder="15.0">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>胸囲 (cm)</label>
+            <input type="number" id="b-chest" min="0" step="0.5">
+          </div>
+          <div class="form-group">
+            <label>ウエスト (cm)</label>
+            <input type="number" id="b-waist" min="0" step="0.5">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>腕 (cm)</label>
+            <input type="number" id="b-arm" min="0" step="0.5">
+          </div>
+          <div class="form-group">
+            <label>太もも (cm)</label>
+            <input type="number" id="b-thigh" min="0" step="0.5">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveBody()">記録する</button>
+      </div>
+      <div class="card">
+        <h2>体重・体脂肪率推移</h2>
+        <div class="chart-wrap"><canvas id="chart-body-main"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>サイズ推移</h2>
+      <div class="chart-wrap"><canvas id="chart-body-size"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>身体測定履歴</h2>
+      <div class="table-wrap" id="body-log-table"></div>
+    </div>
+  </div>
+
+  <!-- ── Compare ── -->
+  <div class="page" id="page-compare">
+    <div class="card">
+      <h2>比較するユーザーを選択</h2>
+      <div id="compare-user-selector" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+    </div>
+    <div class="grid2" id="compare-section">
+      <div class="card">
+        <h2>体重比較（最新値）</h2>
+        <div id="compare-weight"></div>
+      </div>
+      <div class="card">
+        <h2>体脂肪率比較（最新値）</h2>
+        <div id="compare-fat"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>トレーニング総ボリューム（過去30日）</h2>
+      <div id="compare-volume"></div>
+    </div>
+    <div class="card">
+      <h2>平均カロリー摂取（過去7日）</h2>
+      <div id="compare-cal"></div>
+    </div>
+    <div class="card">
+      <h2>体重推移グラフ（全ユーザー）</h2>
+      <div class="chart-wrap" style="height:320px"><canvas id="chart-compare-weight"></canvas></div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── Setup Screen ── -->
+<div id="setup-screen">
+  <div class="setup-box">
+    <div class="logo-big">Fit<span>Track</span></div>
+    <p style="color:var(--muted);font-size:.9rem;margin-bottom:28px">友達とリンクを共有して一緒に記録するには、Firebaseの設定が必要です（無料）。</p>
+
+    <div class="setup-step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <h4>Firebaseプロジェクトを作成</h4>
+        <p><a href="https://console.firebase.google.com/" target="_blank">console.firebase.google.com</a> にアクセスし、「プロジェクトを作成」をクリック。プロジェクト名は何でもOK（例：fittrack）。</p>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <h4>Firestoreデータベースを作成</h4>
+        <p>左メニュー「Firestore Database」→「データベースを作成」→<b>テストモード</b>で開始 → ロケーションは「asia-northeast1（東京）」を選択。</p>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <h4>Webアプリを登録して設定をコピー</h4>
+        <p>プロジェクトのホーム画面で「&lt;/&gt;」（Webアプリ）をクリック → アプリ登録 → 表示される <code>firebaseConfig</code> の <b>{ } の中身だけ</b>をコピー。</p>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <h4>設定を貼り付けて保存</h4>
+        <p>コピーした設定をそのまま下のボックスに貼り付けてください。</p>
+        <textarea class="config-paste" id="setup-config-input" placeholder='{
+  apiKey: "AIzaSy...",
+  authDomain: "your-app.firebaseapp.com",
+  projectId: "your-app",
+  storageBucket: "your-app.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "1:123:web:abc"
+}'></textarea>
+        <div id="setup-error" style="color:var(--accent2);font-size:.82rem;margin-top:6px;display:none"></div>
+        <button class="btn btn-primary" style="margin-top:12px;width:100%" onclick="applyFirebaseConfig()">設定を保存して開始</button>
+      </div>
+    </div>
+
+    <hr class="setup-divider">
+
+    <div class="setup-step">
+      <div class="step-num" style="background:var(--surface2);color:var(--muted)">5</div>
+      <div class="step-body">
+        <h4 style="color:var(--muted)">（任意）URLでみんなに共有</h4>
+        <p>このHTMLファイルを <a href="https://app.netlify.com/drop" target="_blank">Netlify Drop</a> にドラッグ＆ドロップするだけで、URLが発行されます。そのURLを友達に送れば完了。</p>
+        <p style="margin-top:6px">ファイルの場所：<code style="background:var(--surface2);padding:2px 6px;border-radius:4px">~/fitness-tracker/index.html</code></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Login Screen ── -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="logo-big">Fit<span>Track</span></div>
+    <div class="subtitle">あなたのアカウントを選択してください</div>
+    <div class="login-user-list" id="login-user-list"></div>
+    <div class="login-divider">または</div>
+    <button id="btn-new-user-login" onclick="openNewUserFromLogin()">＋ 新しいユーザーを作成</button>
+  </div>
+</div>
+
+<!-- ── Settings Modal ── -->
+<div class="modal-bg" id="modal-settings">
+  <div class="settings-modal">
+    <h3>⚙️ ユーザー設定</h3>
+
+    <div class="settings-section">
+      <h4>プロフィール</h4>
+      <div class="form-group">
+        <label>名前</label>
+        <input type="text" id="settings-name" placeholder="名前を入力">
+      </div>
+      <div class="form-group">
+        <label>アバターカラー</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="settings-color-picker">
+          <div class="settings-color-swatch" data-color="#6c63ff" style="background:#6c63ff;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#ff6584" style="background:#ff6584;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#43e97b" style="background:#43e97b;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#f7971e" style="background:#f7971e;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#4facfe" style="background:#4facfe;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#fa709a" style="background:#fa709a;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#a78bfa" style="background:#a78bfa;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+          <div class="settings-color-swatch" data-color="#34d399" style="background:#34d399;width:32px;height:32px;border-radius:50%;cursor:pointer"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h4>目標設定</h4>
+      <div class="form-row">
+        <div class="form-group">
+          <label>目標体重 (kg)</label>
+          <input type="number" id="settings-goal-weight" min="0" step="0.1" placeholder="例: 65.0">
+        </div>
+        <div class="form-group">
+          <label>目標体脂肪率 (%)</label>
+          <input type="number" id="settings-goal-fat" min="0" max="60" step="0.1" placeholder="例: 15.0">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>1日の目標カロリー (kcal)</label>
+          <input type="number" id="settings-goal-cal" min="0" placeholder="例: 2200">
+        </div>
+        <div class="form-group">
+          <label>1日の目標タンパク質 (g)</label>
+          <input type="number" id="settings-goal-protein" min="0" placeholder="例: 150">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>週のトレーニング回数</label>
+          <input type="number" id="settings-goal-workouts" min="1" max="14" placeholder="例: 4">
+        </div>
+        <div class="form-group">
+          <label>目標ウエスト (cm)</label>
+          <input type="number" id="settings-goal-waist" min="0" step="0.5" placeholder="例: 75.0">
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" onclick="saveSettings()">保存</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted)" onclick="closeSettings()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Add User Modal ── -->
+<div class="modal-bg" id="modal-add-user">
+  <div class="modal">
+    <h3>ユーザーを追加</h3>
+    <div class="form-group">
+      <label>名前</label>
+      <input type="text" id="new-user-name" placeholder="例：田中">
+    </div>
+    <div class="form-group">
+      <label>アバターカラー</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap" id="color-picker">
+        <div class="color-swatch" data-color="#6c63ff" style="background:#6c63ff;width:28px;height:28px;border-radius:50%;cursor:pointer;border:3px solid #fff"></div>
+        <div class="color-swatch" data-color="#ff6584" style="background:#ff6584;width:28px;height:28px;border-radius:50%;cursor:pointer"></div>
+        <div class="color-swatch" data-color="#43e97b" style="background:#43e97b;width:28px;height:28px;border-radius:50%;cursor:pointer"></div>
+        <div class="color-swatch" data-color="#f7971e" style="background:#f7971e;width:28px;height:28px;border-radius:50%;cursor:pointer"></div>
+        <div class="color-swatch" data-color="#4facfe" style="background:#4facfe;width:28px;height:28px;border-radius:50%;cursor:pointer"></div>
+        <div class="color-swatch" data-color="#fa709a" style="background:#fa709a;width:28px;height:28px;border-radius:50%;cursor:pointer"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn btn-primary" onclick="confirmAddUser()">追加</button>
+      <button class="btn" style="background:var(--surface2);color:var(--muted)" onclick="closeModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast">記録しました！</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  Firebase Config & Init
+//  fittrack_fb_config : Firebaseの設定 (localStorage)
+//  fittrack_identity  : このデバイスのユーザーID (localStorage)
+// ─────────────────────────────────────────────
+let db = null;
+
+function loadFirebaseConfig() {
+  const s = localStorage.getItem('fittrack_fb_config');
+  return s ? JSON.parse(s) : null;
+}
+
+function saveFirebaseConfig(cfg) {
+  localStorage.setItem('fittrack_fb_config', JSON.stringify(cfg));
+}
+
+function initFirebase(cfg) {
+  if (!firebase.apps.length) firebase.initializeApp(cfg);
+  db = firebase.firestore();
+}
+
+function applyFirebaseConfig() {
+  const raw = document.getElementById('setup-config-input').value.trim();
+  const errEl = document.getElementById('setup-error');
+  errEl.style.display = 'none';
+  try {
+    // Accept bare JS object literal (not valid JSON) or JSON
+    const json = raw
+      .replace(/^\s*const\s+\w+\s*=\s*/, '')  // strip "const firebaseConfig ="
+      .replace(/;?\s*$/, '')                    // strip trailing semicolons
+      .replace(/([{,]\s*)(\w+)(\s*:)/g, '$1"$2"$3') // quote keys
+      .replace(/'/g, '"');                      // single → double quotes
+    const cfg = JSON.parse(json);
+    if (!cfg.apiKey || !cfg.projectId) throw new Error('apiKey / projectId が見つかりません');
+    saveFirebaseConfig(cfg);
+    document.getElementById('setup-screen').classList.remove('open');
+    boot();
+  } catch(e) {
+    errEl.textContent = '設定の解析に失敗しました: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+// ─────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────
+let state = {
+  users: [],
+  currentUser: null,
+  selectedColor: '#6c63ff',
+  settingsColor: '#6c63ff',
+  compareUsers: new Set(),
+  pendingFromLogin: false,
+};
+
+const PALETTE = ['#6c63ff','#ff6584','#43e97b','#f7971e','#4facfe','#fa709a','#a78bfa','#34d399'];
+
+// ─────────────────────────────────────────────
+//  Firestore CRUD
+// ─────────────────────────────────────────────
+const COL = 'fittrack_users';
+
+function normalizeUser(id, data) {
+  return {
+    id,
+    name: data.name || '名前なし',
+    color: data.color || PALETTE[0],
+    goals: data.goals || {},
+    workouts: data.workouts || [],
+    diets: data.diets || [],
+    body: data.body || [],
+  };
+}
+
+async function loadUsers() {
+  const snap = await db.collection(COL).get();
+  state.users = snap.docs.map(d => normalizeUser(d.id, d.data()));
+}
+
+async function saveUser(id) {
+  const u = state.users.find(u => u.id === id);
+  if (!u) return;
+  await db.collection(COL).doc(id).set({
+    name: u.name, color: u.color, goals: u.goals || {},
+    workouts: u.workouts, diets: u.diets, body: u.body,
+  });
+}
+
+function subscribeUsers() {
+  db.collection(COL).onSnapshot(snap => {
+    const incoming = snap.docs.map(d => normalizeUser(d.id, d.data()));
+    // Merge: keep local in-memory order, update data from Firestore
+    incoming.forEach(nu => {
+      const idx = state.users.findIndex(u => u.id === nu.id);
+      if (idx >= 0) {
+        // Preserve local unsaved changes only if same user being edited right now
+        // Otherwise overwrite with Firestore data (other user updated)
+        if (nu.id !== state.currentUser) state.users[idx] = nu;
+      } else {
+        state.users.push(nu);
+      }
+    });
+    // Remove deleted users
+    state.users = state.users.filter(u => incoming.some(nu => nu.id === u.id));
+    renderAll();
+  });
+}
+
+async function addUser(name, color) {
+  const id = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const data = { name, color, goals: {}, workouts: [], diets: [], body: [] };
+  await db.collection(COL).doc(id).set(data);
+  state.users.push(normalizeUser(id, data));
+  return id;
+}
+
+// ─────────────────────────────────────────────
+//  Identity (device-local)
+// ─────────────────────────────────────────────
+function loadIdentity() { return localStorage.getItem('fittrack_identity'); }
+function saveIdentity(id) { localStorage.setItem('fittrack_identity', id); }
+
+function getUser(id) {
+  return state.users.find(u => u.id === (id || state.currentUser));
+}
+
+function initials(name) { return name.slice(0, 1).toUpperCase(); }
+
+// ─────────────────────────────────────────────
+//  Login Screen
+// ─────────────────────────────────────────────
+function openLoginScreen(e) {
+  if (e) e.stopPropagation();
+  renderLoginScreen();
+  document.getElementById('login-screen').classList.add('open');
+}
+
+function closeLoginScreen() {
+  document.getElementById('login-screen').classList.remove('open');
+}
+
+function renderLoginScreen() {
+  const list = document.getElementById('login-user-list');
+  list.innerHTML = '';
+  if (!state.users.length) {
+    list.innerHTML = '<div class="empty" style="padding:16px 0">まだユーザーがいません</div>';
+    return;
+  }
+  state.users.forEach(u => {
+    const lastBody = [...u.body].sort((a, b) => b.date.localeCompare(a.date))[0];
+    const lastDate = u.workouts.concat(u.diets, u.body).map(r => r.date).sort().reverse()[0];
+    const btn = document.createElement('button');
+    btn.className = 'login-user-btn';
+    btn.innerHTML = `
+      <div class="avatar" style="background:${u.color}">${initials(u.name)}</div>
+      <div>
+        <div class="uname">${u.name}</div>
+        <div class="ulast">${lastDate ? '最終記録: ' + lastDate : '記録なし'}${lastBody ? '　体重: ' + lastBody.weight + 'kg' : ''}</div>
+      </div>`;
+    btn.onclick = () => selectIdentity(u.id);
+    list.appendChild(btn);
+  });
+}
+
+function selectIdentity(id) {
+  state.currentUser = id;
+  saveIdentity(id);
+  closeLoginScreen();
+  renderAll();
+}
+
+function openNewUserFromLogin() {
+  state.pendingFromLogin = true;
+  closeLoginScreen();
+  openAddUserModal();
+}
+
+// ─────────────────────────────────────────────
+//  Me chip
+// ─────────────────────────────────────────────
+function renderMeChip() {
+  const u = getUser();
+  if (!u) return;
+  document.getElementById('me-avatar').textContent = initials(u.name);
+  document.getElementById('me-avatar').style.background = u.color;
+  document.getElementById('me-name-label').textContent = u.name;
+}
+
+// ─────────────────────────────────────────────
+//  Settings Modal
+// ─────────────────────────────────────────────
+function openSettings(e) {
+  if (e) e.stopPropagation();
+  const u = getUser();
+  if (!u) return;
+  document.getElementById('settings-name').value = u.name;
+  state.settingsColor = u.color;
+  document.querySelectorAll('.settings-color-swatch').forEach(el => {
+    el.style.outline = el.dataset.color === u.color ? '3px solid #fff' : 'none';
+    el.style.outlineOffset = '2px';
+  });
+  const g = u.goals || {};
+  document.getElementById('settings-goal-weight').value = g.weight ?? '';
+  document.getElementById('settings-goal-fat').value = g.fat ?? '';
+  document.getElementById('settings-goal-cal').value = g.cal ?? '';
+  document.getElementById('settings-goal-protein').value = g.protein ?? '';
+  document.getElementById('settings-goal-workouts').value = g.workoutsPerWeek ?? '';
+  document.getElementById('settings-goal-waist').value = g.waist ?? '';
+  document.getElementById('modal-settings').classList.add('open');
+}
+
+function closeSettings() {
+  document.getElementById('modal-settings').classList.remove('open');
+}
+
+async function saveSettings() {
+  const u = getUser();
+  if (!u) return;
+  const name = document.getElementById('settings-name').value.trim();
+  if (!name) { showToast('名前を入力してください'); return; }
+  u.name = name;
+  u.color = state.settingsColor || u.color;
+  if (!u.goals) u.goals = {};
+  u.goals.weight          = parseFloat(document.getElementById('settings-goal-weight').value) || null;
+  u.goals.fat             = parseFloat(document.getElementById('settings-goal-fat').value) || null;
+  u.goals.cal             = parseInt(document.getElementById('settings-goal-cal').value) || null;
+  u.goals.protein         = parseInt(document.getElementById('settings-goal-protein').value) || null;
+  u.goals.workoutsPerWeek = parseInt(document.getElementById('settings-goal-workouts').value) || null;
+  u.goals.waist           = parseFloat(document.getElementById('settings-goal-waist').value) || null;
+  await saveUser(u.id);
+  closeSettings();
+  showToast('設定を保存しました');
+  renderAll();
+}
+
+document.getElementById('modal-settings').onclick = function(e) { if (e.target === this) closeSettings(); };
+document.querySelectorAll('.settings-color-swatch').forEach(el => {
+  el.onclick = () => {
+    state.settingsColor = el.dataset.color;
+    document.querySelectorAll('.settings-color-swatch').forEach(e => { e.style.outline = 'none'; });
+    el.style.outline = '3px solid #fff';
+    el.style.outlineOffset = '2px';
+  };
+});
+
+// ─────────────────────────────────────────────
+//  Tag selectors
+// ─────────────────────────────────────────────
+function initTags(containerId) {
+  document.getElementById(containerId)?.querySelectorAll('.tag').forEach(tag => {
+    tag.onclick = () => {
+      document.querySelectorAll(`#${containerId} .tag`).forEach(t => t.classList.remove('active'));
+      tag.classList.add('active');
+    };
+  });
+}
+
+function getActiveTag(containerId) {
+  return document.querySelector(`#${containerId} .tag.active`)?.dataset.val || '';
+}
+
+// ─────────────────────────────────────────────
+//  Helpers
+// ─────────────────────────────────────────────
+function today() { return new Date().toISOString().slice(0, 10); }
+
+function formatDate(s) {
+  if (!s) return '';
+  const d = new Date(s + 'T00:00:00');
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function showToast(msg = '記録しました！') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ─────────────────────────────────────────────
+//  Record Save / Delete  (async → Firestore)
+// ─────────────────────────────────────────────
+async function saveWorkout() {
+  const u = getUser();
+  const name = document.getElementById('w-name').value.trim();
+  if (!name) { showToast('種目名を入力してください'); return; }
+  u.workouts.push({
+    id: Date.now(),
+    date: document.getElementById('w-date').value || today(),
+    category: getActiveTag('w-category-tags'),
+    name,
+    sets:   +document.getElementById('w-sets').value   || 0,
+    reps:   +document.getElementById('w-reps').value   || 0,
+    weight: +document.getElementById('w-weight').value || 0,
+    memo:    document.getElementById('w-memo').value,
+  });
+  await saveUser(u.id);
+  showToast(); renderAll();
+  document.getElementById('w-name').value = '';
+  document.getElementById('w-memo').value = '';
+}
+
+async function saveDiet() {
+  const u = getUser();
+  const food = document.getElementById('d-food').value.trim();
+  if (!food) { showToast('食事内容を入力してください'); return; }
+  u.diets.push({
+    id: Date.now(),
+    date:    document.getElementById('d-date').value || today(),
+    timing:  getActiveTag('d-timing-tags'),
+    food,
+    cal:     +document.getElementById('d-cal').value     || 0,
+    protein: +document.getElementById('d-protein').value || 0,
+    carbs:   +document.getElementById('d-carbs').value   || 0,
+    fat:     +document.getElementById('d-fat').value     || 0,
+  });
+  await saveUser(u.id);
+  showToast(); renderAll();
+  document.getElementById('d-food').value = '';
+}
+
+async function saveBody() {
+  const u = getUser();
+  const w = document.getElementById('b-weight').value;
+  if (!w) { showToast('体重を入力してください'); return; }
+  u.body.push({
+    id: Date.now(),
+    date:  document.getElementById('b-date').value || today(),
+    weight: +w,
+    fat:   +document.getElementById('b-fat').value   || null,
+    chest: +document.getElementById('b-chest').value || null,
+    waist: +document.getElementById('b-waist').value || null,
+    arm:   +document.getElementById('b-arm').value   || null,
+    thigh: +document.getElementById('b-thigh').value || null,
+  });
+  await saveUser(u.id);
+  showToast(); renderAll();
+}
+
+async function deleteRecord(type, id) {
+  const u = getUser();
+  u[type] = u[type].filter(r => r.id !== id);
+  await saveUser(u.id);
+  renderAll();
+}
+
+function deleteRecord(type, id) {
+  const u = getUser();
+  u[type] = u[type].filter(r => r.id !== id);
+  save(); renderAll();
+}
+
+// ─────────────────────────────────────────────
+//  Charts registry (destroy on re-render)
+// ─────────────────────────────────────────────
+const charts = {};
+function renderChart(id, config) {
+  if (charts[id]) { charts[id].destroy(); }
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx, config);
+}
+
+const CHART_DEFAULTS = {
+  color: '#e8eaf6',
+  grid: 'rgba(255,255,255,0.05)',
+};
+
+function lineConfig(labels, datasets, opts = {}) {
+  return {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: CHART_DEFAULTS.color, boxWidth: 12 } } },
+      scales: {
+        x: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid } },
+        y: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid }, ...opts.y },
+        ...(opts.y2 ? { y2: { position: 'right', ticks: { color: CHART_DEFAULTS.color }, grid: { drawOnChartArea: false }, ...opts.y2 } } : {}),
+      },
+    },
+  };
+}
+
+function barConfig(labels, datasets) {
+  return {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: CHART_DEFAULTS.color, boxWidth: 12 } } },
+      scales: {
+        x: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid } },
+        y: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid } },
+      },
+    },
+  };
+}
+
+// ─────────────────────────────────────────────
+//  Last N days helper
+// ─────────────────────────────────────────────
+function lastNDays(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - (n - 1 - i));
+    return d.toISOString().slice(0, 10);
+  });
+}
+
+// ─────────────────────────────────────────────
+//  Dashboard
+// ─────────────────────────────────────────────
+function renderDashboard() {
+  const u = getUser();
+  if (!u) return;
+
+  document.getElementById('dash-username').textContent = `${u.name} のダッシュボード`;
+
+  // Stats
+  const lastBody = [...u.body].sort((a,b) => b.date.localeCompare(a.date))[0];
+  const todayWorkouts = u.workouts.filter(w => w.date === today());
+  const todayDiets = u.diets.filter(d => d.date === today());
+  const todayCal = todayDiets.reduce((s, d) => s + d.cal, 0);
+  const totalVol = todayWorkouts.reduce((s, w) => s + w.sets * w.reps * w.weight, 0);
+
+  const g = u.goals || {};
+
+  // stat boxes with optional goal sub-label
+  function statBox(val, lbl, color, goal, unit = '') {
+    const goalLine = goal != null ? `<div style="font-size:.72rem;color:var(--muted);margin-top:2px">目標: ${goal}${unit}</div>` : '';
+    return `<div class="stat-box">
+      <div class="val" style="color:${color}">${val}</div>
+      <div class="lbl">${lbl}</div>${goalLine}
+    </div>`;
+  }
+  document.getElementById('dash-stats').innerHTML =
+    statBox(lastBody ? lastBody.weight + ' kg' : '—', '最新体重', 'var(--accent)', g.weight, ' kg') +
+    statBox(todayCal.toLocaleString() + ' kcal', '本日摂取カロリー', 'var(--green)', g.cal, ' kcal') +
+    statBox(totalVol.toLocaleString() + ' kg', '本日トレーニング総重量', 'var(--orange)', null);
+
+  // Goal progress section
+  const goalRows = [];
+  if (g.weight && lastBody) {
+    // For weight & fat: lower is better — measure progress toward goal from starting weight
+    const startWeight = [...u.body].sort((a,b) => a.date.localeCompare(b.date))[0]?.weight || lastBody.weight;
+    const totalDiff = Math.abs(startWeight - g.weight) || 1;
+    const doneDiff  = Math.abs(startWeight - lastBody.weight);
+    const pct = Math.min(100, Math.round(doneDiff / totalDiff * 100));
+    goalRows.push({ label: '体重目標', current: lastBody.weight + ' kg', target: g.weight + ' kg', pct, color: 'var(--accent)' });
+  }
+  if (g.fat) {
+    const lastFat = [...u.body].sort((a,b) => b.date.localeCompare(a.date)).find(b => b.fat);
+    if (lastFat) {
+      const startFat = [...u.body].sort((a,b) => a.date.localeCompare(b.date)).find(b => b.fat)?.fat || lastFat.fat;
+      const totalDiff = Math.abs(startFat - g.fat) || 1;
+      const doneDiff  = Math.abs(startFat - lastFat.fat);
+      const pct = Math.min(100, Math.round(doneDiff / totalDiff * 100));
+      goalRows.push({ label: '体脂肪率目標', current: lastFat.fat + ' %', target: g.fat + ' %', pct, color: '#f7971e' });
+    }
+  }
+  if (g.cal) {
+    const pct = Math.min(100, Math.round(todayCal / g.cal * 100));
+    const color = pct > 110 ? 'var(--accent2)' : 'var(--green)';
+    goalRows.push({ label: '本日カロリー', current: todayCal + ' kcal', target: g.cal + ' kcal', pct, color });
+  }
+  if (g.protein) {
+    const todayProtein = todayDiets.reduce((s, d) => s + d.protein, 0);
+    const pct = Math.min(100, Math.round(todayProtein / g.protein * 100));
+    goalRows.push({ label: '本日タンパク質', current: todayProtein.toFixed(1) + ' g', target: g.protein + ' g', pct, color: '#a78bfa' });
+  }
+  if (g.workoutsPerWeek) {
+    const week0 = lastNDays(7)[0];
+    const weekCount = new Set(u.workouts.filter(w => w.date >= week0).map(w => w.date)).size;
+    const pct = Math.min(100, Math.round(weekCount / g.workoutsPerWeek * 100));
+    goalRows.push({ label: '今週のトレーニング', current: weekCount + ' 回', target: g.workoutsPerWeek + ' 回', pct, color: '#4facfe' });
+  }
+  if (g.waist) {
+    const lastWaist = [...u.body].sort((a,b) => b.date.localeCompare(a.date)).find(b => b.waist);
+    if (lastWaist) {
+      const startWaist = [...u.body].sort((a,b) => a.date.localeCompare(b.date)).find(b => b.waist)?.waist || lastWaist.waist;
+      const totalDiff = Math.abs(startWaist - g.waist) || 1;
+      const doneDiff  = Math.abs(startWaist - lastWaist.waist);
+      const pct = Math.min(100, Math.round(doneDiff / totalDiff * 100));
+      goalRows.push({ label: 'ウエスト目標', current: lastWaist.waist + ' cm', target: g.waist + ' cm', pct, color: '#34d399' });
+    }
+  }
+
+  const goalEl = document.getElementById('dash-goals');
+  if (goalRows.length) {
+    goalEl.style.display = '';
+    goalEl.innerHTML = `<div class="card" style="margin-top:20px">
+      <h2>目標進捗</h2>
+      ${goalRows.map(r => `
+        <div class="goal-row">
+          <div class="goal-label">${r.label}</div>
+          <div class="goal-progress-wrap">
+            <div class="goal-progress-fill" style="width:${r.pct}%;background:${r.color}">
+              ${r.pct >= 20 ? r.pct + '%' : ''}
+            </div>
+          </div>
+          <div class="goal-val">${r.current} / ${r.target}</div>
+        </div>`).join('')}
+    </div>`;
+  } else {
+    goalEl.style.display = 'none';
+    goalEl.innerHTML = '';
+  }
+
+  // Weight chart
+  const bodyByDate = {};
+  u.body.forEach(b => { bodyByDate[b.date] = b.weight; });
+  const days30 = lastNDays(30);
+  const weightVals = days30.map(d => bodyByDate[d] ?? null);
+  renderChart('chart-weight-dash', lineConfig(
+    days30.map(formatDate),
+    [{
+      label: '体重 (kg)',
+      data: weightVals,
+      borderColor: u.color,
+      backgroundColor: u.color + '33',
+      fill: true,
+      tension: 0.3,
+      spanGaps: true,
+      pointRadius: 3,
+    }]
+  ));
+
+  // Calorie chart
+  const calByDate = {};
+  u.diets.forEach(d => { calByDate[d.date] = (calByDate[d.date] || 0) + d.cal; });
+  const days7 = lastNDays(7);
+  renderChart('chart-cal-dash', barConfig(
+    days7.map(formatDate),
+    [{
+      label: 'カロリー (kcal)',
+      data: days7.map(d => calByDate[d] || 0),
+      backgroundColor: '#43e97b88',
+      borderColor: '#43e97b',
+      borderWidth: 2,
+      borderRadius: 6,
+    }]
+  ));
+
+  // Recent logs
+  const allLogs = [
+    ...u.workouts.map(w => ({ date: w.date, type: 'workout', text: `${w.name} ${w.sets}×${w.reps} @${w.weight}kg` })),
+    ...u.diets.map(d => ({ date: d.date, type: 'diet', text: `${d.timing}: ${d.food} (${d.cal}kcal)` })),
+    ...u.body.map(b => ({ date: b.date, type: 'body', text: `体重 ${b.weight}kg${b.fat ? ' / 体脂肪率 '+b.fat+'%' : ''}` })),
+  ].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 10);
+
+  const recentEl = document.getElementById('recent-logs');
+  if (!allLogs.length) {
+    recentEl.innerHTML = '<div class="empty"><div class="icon">📋</div>まだ記録がありません</div>';
+    return;
+  }
+  recentEl.innerHTML = `<table>
+    <thead><tr><th>日付</th><th>種別</th><th>内容</th></tr></thead>
+    <tbody>${allLogs.map(l => `
+      <tr>
+        <td>${l.date}</td>
+        <td><span class="badge badge-${l.type}">${l.type==='workout'?'筋トレ':l.type==='diet'?'食事':'測定'}</span></td>
+        <td>${l.text}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+// ─────────────────────────────────────────────
+//  Workout page
+// ─────────────────────────────────────────────
+function renderWorkout() {
+  const u = getUser();
+  if (!u) return;
+
+  const sorted = [...u.workouts].sort((a,b) => b.date.localeCompare(a.date));
+
+  // Volume chart (by date, last 14 days)
+  const days14 = lastNDays(14);
+  const volByDate = {};
+  u.workouts.forEach(w => { volByDate[w.date] = (volByDate[w.date] || 0) + w.sets * w.reps * w.weight; });
+  renderChart('chart-workout-vol', barConfig(
+    days14.map(formatDate),
+    [{
+      label: '総ボリューム (kg)',
+      data: days14.map(d => volByDate[d] || 0),
+      backgroundColor: u.color + '88',
+      borderColor: u.color,
+      borderWidth: 2, borderRadius: 6,
+    }]
+  ));
+
+  // Table
+  const el = document.getElementById('workout-log-table');
+  if (!sorted.length) {
+    el.innerHTML = '<div class="empty"><div class="icon">💪</div>まだトレーニング記録がありません</div>';
+    return;
+  }
+  el.innerHTML = `<table>
+    <thead><tr><th>日付</th><th>カテゴリ</th><th>種目</th><th>セット</th><th>レップ</th><th>重量</th><th>ボリューム</th><th>メモ</th><th></th></tr></thead>
+    <tbody>${sorted.slice(0,50).map(w => `
+      <tr>
+        <td>${w.date}</td>
+        <td>${w.category}</td>
+        <td><b>${w.name}</b></td>
+        <td>${w.sets}</td>
+        <td>${w.reps}</td>
+        <td>${w.weight} kg</td>
+        <td>${(w.sets*w.reps*w.weight).toLocaleString()} kg</td>
+        <td style="color:var(--muted)">${w.memo || ''}</td>
+        <td><button class="btn btn-danger" onclick="deleteRecord('workouts',${w.id})">削除</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+// ─────────────────────────────────────────────
+//  Diet page
+// ─────────────────────────────────────────────
+function renderDiet() {
+  const u = getUser();
+  if (!u) return;
+
+  // Macro donut (today)
+  const todayDiets = u.diets.filter(d => d.date === today());
+  const macros = todayDiets.reduce((s, d) => ({
+    protein: s.protein + d.protein,
+    carbs: s.carbs + d.carbs,
+    fat: s.fat + d.fat,
+  }), { protein: 0, carbs: 0, fat: 0 });
+
+  if (charts['chart-macro']) charts['chart-macro'].destroy();
+  const mCtx = document.getElementById('chart-macro');
+  if (mCtx) {
+    charts['chart-macro'] = new Chart(mCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['タンパク質', '炭水化物', '脂質'],
+        datasets: [{ data: [macros.protein, macros.carbs, macros.fat],
+          backgroundColor: ['#6c63ff','#43e97b','#f7971e'],
+          borderWidth: 0 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#e8eaf6', boxWidth: 12 }, position: 'right' },
+        },
+      },
+    });
+  }
+
+  // Calorie weekly bar
+  const days7 = lastNDays(7);
+  const calByDate = {};
+  u.diets.forEach(d => { calByDate[d.date] = (calByDate[d.date] || 0) + d.cal; });
+  renderChart('chart-cal-week', barConfig(
+    days7.map(formatDate),
+    [{
+      label: 'カロリー (kcal)',
+      data: days7.map(d => calByDate[d] || 0),
+      backgroundColor: '#43e97b88', borderColor: '#43e97b', borderWidth: 2, borderRadius: 6,
+    }]
+  ));
+
+  // Table
+  const sorted = [...u.diets].sort((a,b) => b.date.localeCompare(a.date));
+  const el = document.getElementById('diet-log-table');
+  if (!sorted.length) {
+    el.innerHTML = '<div class="empty"><div class="icon">🥗</div>まだ食事記録がありません</div>';
+    return;
+  }
+  el.innerHTML = `<table>
+    <thead><tr><th>日付</th><th>タイミング</th><th>内容</th><th>kcal</th><th>タンパク質</th><th>炭水化物</th><th>脂質</th><th></th></tr></thead>
+    <tbody>${sorted.slice(0,50).map(d => `
+      <tr>
+        <td>${d.date}</td>
+        <td>${d.timing}</td>
+        <td>${d.food}</td>
+        <td>${d.cal}</td>
+        <td>${d.protein} g</td>
+        <td>${d.carbs} g</td>
+        <td>${d.fat} g</td>
+        <td><button class="btn btn-danger" onclick="deleteRecord('diets',${d.id})">削除</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+// ─────────────────────────────────────────────
+//  Body page
+// ─────────────────────────────────────────────
+function renderBody() {
+  const u = getUser();
+  if (!u) return;
+
+  const sorted = [...u.body].sort((a,b) => a.date.localeCompare(b.date));
+
+  // Weight + fat dual axis
+  const labels = sorted.map(b => formatDate(b.date));
+  const weightData = sorted.map(b => b.weight);
+  const fatData = sorted.map(b => b.fat);
+
+  renderChart('chart-body-main', {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: '体重 (kg)', data: weightData, borderColor: u.color, backgroundColor: u.color+'33', fill: true, tension: 0.3, yAxisID: 'y', pointRadius: 4 },
+        { label: '体脂肪率 (%)', data: fatData, borderColor: '#f7971e', backgroundColor: '#f7971e22', fill: true, tension: 0.3, yAxisID: 'y2', spanGaps: true, pointRadius: 4 },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: CHART_DEFAULTS.color, boxWidth: 12 } } },
+      scales: {
+        x: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid } },
+        y: { ticks: { color: CHART_DEFAULTS.color }, grid: { color: CHART_DEFAULTS.grid } },
+        y2: { position: 'right', ticks: { color: '#f7971e' }, grid: { drawOnChartArea: false } },
+      },
+    },
+  });
+
+  // Size chart
+  renderChart('chart-body-size', lineConfig(
+    labels,
+    [
+      { label: '胸囲', data: sorted.map(b => b.chest), borderColor: '#6c63ff', tension: 0.3, spanGaps: true, pointRadius: 3 },
+      { label: 'ウエスト', data: sorted.map(b => b.waist), borderColor: '#ff6584', tension: 0.3, spanGaps: true, pointRadius: 3 },
+      { label: '腕', data: sorted.map(b => b.arm), borderColor: '#43e97b', tension: 0.3, spanGaps: true, pointRadius: 3 },
+      { label: '太もも', data: sorted.map(b => b.thigh), borderColor: '#f7971e', tension: 0.3, spanGaps: true, pointRadius: 3 },
+    ]
+  ));
+
+  // Table
+  const el = document.getElementById('body-log-table');
+  const rsorted = [...sorted].reverse();
+  if (!rsorted.length) {
+    el.innerHTML = '<div class="empty"><div class="icon">📏</div>まだ測定記録がありません</div>';
+    return;
+  }
+  el.innerHTML = `<table>
+    <thead><tr><th>日付</th><th>体重</th><th>体脂肪率</th><th>胸囲</th><th>ウエスト</th><th>腕</th><th>太もも</th><th></th></tr></thead>
+    <tbody>${rsorted.slice(0,30).map(b => `
+      <tr>
+        <td>${b.date}</td>
+        <td>${b.weight} kg</td>
+        <td>${b.fat != null ? b.fat + ' %' : '—'}</td>
+        <td>${b.chest || '—'}</td>
+        <td>${b.waist || '—'}</td>
+        <td>${b.arm || '—'}</td>
+        <td>${b.thigh || '—'}</td>
+        <td><button class="btn btn-danger" onclick="deleteRecord('body',${b.id})">削除</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+// ─────────────────────────────────────────────
+//  Compare page
+// ─────────────────────────────────────────────
+function renderCompare() {
+  // User selector chips
+  const sel = document.getElementById('compare-user-selector');
+  sel.innerHTML = '';
+  state.users.forEach(u => {
+    const chip = document.createElement('button');
+    chip.className = 'user-chip' + (state.compareUsers.has(u.id) ? ' active' : '');
+    chip.textContent = u.name;
+    if (state.compareUsers.has(u.id)) { chip.style.background = u.color; chip.style.borderColor = u.color; }
+    chip.onclick = () => {
+      if (state.compareUsers.has(u.id)) state.compareUsers.delete(u.id);
+      else state.compareUsers.add(u.id);
+      renderCompare();
+    };
+    sel.appendChild(chip);
+  });
+
+  const selected = state.users.filter(u => state.compareUsers.has(u.id));
+  if (selected.length < 2) {
+    document.getElementById('compare-weight').innerHTML = '<div class="empty">2人以上選択してください</div>';
+    document.getElementById('compare-fat').innerHTML = '';
+    document.getElementById('compare-volume').innerHTML = '';
+    document.getElementById('compare-cal').innerHTML = '';
+    if (charts['chart-compare-weight']) { charts['chart-compare-weight'].destroy(); delete charts['chart-compare-weight']; }
+    return;
+  }
+
+  // Helper: bar chart
+  function compareBar(containerId, values, unit, color) {
+    const max = Math.max(...values.map(v => v.val), 1);
+    const colors = ['#6c63ff','#ff6584','#43e97b','#f7971e','#4facfe','#fa709a'];
+    document.getElementById(containerId).innerHTML = values.map((v, i) => `
+      <div class="compare-row">
+        <div class="name">${v.name}</div>
+        <div class="bar-wrap">
+          <div class="bar-fill" style="width:${(v.val/max*100).toFixed(1)}%;background:${selected[i]?.color || colors[i%colors.length]}">
+            ${v.val > max * 0.15 ? v.val + unit : ''}
+          </div>
+        </div>
+        <div class="val-label">${v.val}${unit}</div>
+      </div>
+    `).join('');
+  }
+
+  // Weight
+  const wVals = selected.map(u => {
+    const last = [...u.body].sort((a,b) => b.date.localeCompare(a.date))[0];
+    return { name: u.name, val: last ? last.weight : 0 };
+  });
+  compareBar('compare-weight', wVals, ' kg');
+
+  // Fat
+  const fVals = selected.map(u => {
+    const last = [...u.body].sort((a,b) => b.date.localeCompare(a.date)).find(b => b.fat);
+    return { name: u.name, val: last ? last.fat : 0 };
+  });
+  compareBar('compare-fat', fVals, ' %');
+
+  // Volume (30 days)
+  const cutoff = lastNDays(30)[0];
+  const volVals = selected.map(u => {
+    const vol = u.workouts.filter(w => w.date >= cutoff).reduce((s, w) => s + w.sets * w.reps * w.weight, 0);
+    return { name: u.name, val: Math.round(vol) };
+  });
+  compareBar('compare-volume', volVals, ' kg');
+
+  // Calories (7 days avg)
+  const cutoff7 = lastNDays(7)[0];
+  const calVals = selected.map(u => {
+    const total = u.diets.filter(d => d.date >= cutoff7).reduce((s, d) => s + d.cal, 0);
+    return { name: u.name, val: Math.round(total / 7) };
+  });
+  compareBar('compare-cal', calVals, ' kcal');
+
+  // Multi-user weight line chart
+  const days30 = lastNDays(30);
+  const datasets = selected.map(u => {
+    const byDate = {};
+    u.body.forEach(b => { byDate[b.date] = b.weight; });
+    return {
+      label: u.name,
+      data: days30.map(d => byDate[d] ?? null),
+      borderColor: u.color,
+      backgroundColor: u.color + '22',
+      fill: false,
+      tension: 0.3,
+      spanGaps: true,
+      pointRadius: 3,
+    };
+  });
+  renderChart('chart-compare-weight', lineConfig(days30.map(formatDate), datasets));
+}
+
+// ─────────────────────────────────────────────
+//  Modal: Add User
+// ─────────────────────────────────────────────
+function openAddUserModal() {
+  document.getElementById('modal-add-user').classList.add('open');
+  document.getElementById('new-user-name').focus();
+}
+function closeModal() {
+  document.getElementById('modal-add-user').classList.remove('open');
+}
+async function confirmAddUser() {
+  const name = document.getElementById('new-user-name').value.trim();
+  if (!name) { showToast('名前を入力してください'); return; }
+  const newId = await addUser(name, state.selectedColor);
+  document.getElementById('new-user-name').value = '';
+  closeModal();
+  if (state.pendingFromLogin) {
+    state.pendingFromLogin = false;
+    selectIdentity(newId);
+  } else {
+    renderAll();
+  }
+}
+
+document.querySelectorAll('.color-swatch').forEach(el => {
+  el.onclick = () => {
+    state.selectedColor = el.dataset.color;
+    document.querySelectorAll('.color-swatch').forEach(e => e.style.border = 'none');
+    el.style.border = '3px solid #fff';
+  };
+});
+document.getElementById('modal-add-user').onclick = function(e) {
+  if (e.target === this) closeModal();
+};
+
+// ─────────────────────────────────────────────
+//  Navigation
+// ─────────────────────────────────────────────
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + btn.dataset.page).classList.add('active');
+    renderAll();
+  };
+});
+
+// ─────────────────────────────────────────────
+//  Init default dates
+// ─────────────────────────────────────────────
+function setDefaultDates() {
+  const t = today();
+  ['w-date', 'd-date', 'b-date'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !el.value) el.value = t;
+  });
+}
+
+// ─────────────────────────────────────────────
+//  Render all
+// ─────────────────────────────────────────────
+function renderAll() {
+  renderMeChip();
+  renderDashboard();
+  renderWorkout();
+  renderDiet();
+  renderBody();
+  renderCompare();
+}
+
+// ─────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────
+function showSetupScreen(errorMsg) {
+  document.getElementById('setup-screen').classList.add('open');
+  if (errorMsg) {
+    const el = document.getElementById('setup-error');
+    el.textContent = errorMsg;
+    el.style.display = 'block';
+  }
+}
+
+async function boot() {
+  initTags('w-category-tags');
+  initTags('d-timing-tags');
+  setDefaultDates();
+
+  const fbConfig = loadFirebaseConfig();
+  if (!fbConfig) {
+    showSetupScreen();
+    return;
+  }
+
+  try {
+    initFirebase(fbConfig);
+    showToast('読み込み中…');
+    await loadUsers();
+    subscribeUsers();
+  } catch (e) {
+    // Invalid config → clear it and show setup again
+    localStorage.removeItem('fittrack_fb_config');
+    showSetupScreen('接続に失敗しました。設定を確認してください: ' + e.message);
+    return;
+  }
+
+  const savedId = loadIdentity();
+  if (savedId && state.users.find(u => u.id === savedId)) {
+    state.currentUser = savedId;
+    renderAll();
+  } else if (!state.users.length) {
+    state.pendingFromLogin = true;
+    openAddUserModal();
+  } else {
+    openLoginScreen();
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
